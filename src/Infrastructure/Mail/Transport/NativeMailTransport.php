@@ -67,7 +67,7 @@ final class NativeMailTransport implements MailTransportInterface
 
         return ($this->sender)(
             implode(', ', $recipients),
-            $effectiveMessage->subject,
+            $this->builder->encodeSubject($effectiveMessage->subject),
             $mime->body,
             $this->buildHeaders($mime->headers),
         );

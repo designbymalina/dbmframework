@@ -43,6 +43,13 @@ final class MimeMessageBuilder
         );
     }
 
+    public function encodeSubject(string $subject): string
+    {
+        $this->validateHeaderValue($subject);
+
+        return $this->encodeHeader($subject);
+    }
+
     private function buildHeaders(EmailMessageDto $message): string
     {
         $headers = [];
