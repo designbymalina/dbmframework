@@ -534,6 +534,8 @@ abstract class TemplateFeature
 
     /**
      * @param list<string> $routeNames
+     *
+     * @deprecated 6.3.0 Use isRouteActive() instead.
      */
     public function isActive(
         string|array $routeNames,
@@ -548,6 +550,40 @@ abstract class TemplateFeature
             : $current === $routeNames;
 
         return $isActive ? trim(" {$classActive} {$menuActive}") : '';
+    }
+
+    /**
+     * Checks whether the current route matches the given route names and parameters.
+     *
+     * @param string|list<string> $routeNames
+     * @param array<string, mixed> $parameters
+     * @param string $classActive
+     */
+    public function isRouteActive(
+        string|array $routeNames,
+        array $parameters = [],
+        string $classActive = 'active'
+    ): string {
+        $route = $this->request()->getAttribute('route');
+        $current = $route?->name;
+
+        $isActive = is_array($routeNames)
+            ? in_array($current, $routeNames, true)
+            : $current === $routeNames;
+
+        if (!$isActive) {
+            return '';
+        }
+
+        $currentParameters = $this->request()->getAttribute('route_params', []);
+
+        foreach ($parameters as $key => $value) {
+            if (($currentParameters[$key] ?? null) !== $value) {
+                return '';
+            }
+        }
+
+        return $classActive !== '' ? ' ' . $classActive : '';
     }
 
     public function hasRoute(string $name): bool

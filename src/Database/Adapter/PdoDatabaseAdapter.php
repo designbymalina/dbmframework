@@ -8,6 +8,35 @@
  * @copyright Design by Malina (All Rights Reserved)
  * @license MIT
  * @link https://www.dbm.org.pl
+ *
+ * @TODO! Adapter warto rozszerzyć o __construct() -> $dbCollation
+ * Docelowy przykład: "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci"
+ *
+ * Następnie:
+ *
+ * $this->pdo->exec(
+ *  $dbCollation !== null
+ *   ? "SET NAMES {$dbCharset} COLLATE {$dbCollation}"
+ *   : "SET NAMES {$dbCharset}"
+ * );
+ *
+ * Ważne: $dbCharset i $dbCollation powinny być walidowane względem dozwolonych wartości,
+ * ponieważ nie są parametrami, które można bezpośrednio bindować w SQL.
+ *
+ * Testowanie po $this->pdo = new PDO();
+ * $charset = $this->pdo->query('SELECT @@character_set_client AS client, @@character_set_connection AS connection_charset,
+ *  @@character_set_results AS results_charset, @@collation_connection AS collation'
+ * )->fetch(PDO::FETCH_ASSOC);
+ * dump($charset);
+ *
+ * Dalsze informacje
+ * Szczególnie ważny: import SQL i metoda importSqlFile().
+ * SET NAMES ustawione podczas inicjalizacji PDO nie gwarantuje zachowania tych ustawień przez cały import.
+ * Plik SQL może zawierać własne instrukcje SET NAMES, które zmienią kodowanie sesji.
+ * Dodatkowo PDO::exec() nie jest uniwersalnym mechanizmem importowania wielozapytaniowych plików SQL.
+ * Warto potraktować import jako osobny obszar do dopracowania.
+ * w przyszłości warto rozważyć, czy inicjalizacja połączenia powinna być wydzielona do prywatnej metody, np. initializeConnection().
+ * Gdy dojdzie obsługa MySQL, MariaDB, PostgreSQL i SQLite, łatwiej będzie utrzymać różnice między sterownikami.
  */
 
 declare(strict_types=1);
@@ -73,6 +102,13 @@ final class PdoDatabaseAdapter implements DatabaseInterface
                     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                     PDO::ATTR_EMULATE_PREPARES => true,
                 ]
+            );
+
+            // @INFO: Można rozszerzyć o COLLATE -> Patrz na opis wyżej.
+            $this->validateCharset($dbCharset);
+
+            $this->pdo->exec(
+                "SET NAMES {$dbCharset}"
             );
         } catch (PDOException $exception) {
             $this->logger->critical(
@@ -301,6 +337,18 @@ final class PdoDatabaseAdapter implements DatabaseInterface
                     : ':' . $key);
 
             $stmt->bindValue($parameter, $value, $type);
+        }
+    }
+
+    /* ========================
+     * VALIDATION
+     * ======================== */
+    private function validateCharset(string $charset): void
+    {
+        if (!preg_match('/^[a-zA-Z0-9_]+$/', $charset)) {
+            throw new \InvalidArgumentException(
+                'Invalid database character set.'
+            );
         }
     }
 }

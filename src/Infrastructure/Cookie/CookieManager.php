@@ -14,50 +14,128 @@ declare(strict_types=1);
 
 namespace Dbm\Infrastructure\Cookie;
 
+use InvalidArgumentException;
+
 class CookieManager
 {
     /**
      * Sets a cookie.
      *
-     * @param string $cookieName   The name/key of the cookie.
-     * @param string $cookieValue  The value to store in the cookie.
-     * @param int    $expiry       Expiry time in seconds (default: 86400 = 1 day).
-     * @param bool   $secure       Indicates if the cookie should be sent only over HTTPS.
-     * @param bool   $httpOnly     Indicates if the cookie is accessible only through HTTP protocol.
+     * @param string $cookieName
+     * @param string $cookieValue
+     * @param int    $expiry    Lifetime in seconds.
+     * @param bool   $secure    HTTPS only.
+     * @param bool   $httpOnly  Not accessible through JavaScript.
+     * @param string $sameSite  Lax, Strict or None.
+     * @param string $path      Cookie path.
+     * @param string $domain    Cookie domain.
      */
-    public function setCookie(string $cookieName, string $cookieValue, int $expiry = 86400, bool $secure = true, bool $httpOnly = true): void
-    {
-        if (!empty($cookieName) && !empty($cookieValue)) {
-            setcookie($cookieName, $cookieValue, time() + $expiry, '/', '', $secure, $httpOnly);
-            $_COOKIE[$cookieName] = $cookieValue;
+    public function setCookie(
+        string $cookieName,
+        string $cookieValue,
+        int $expiry = 86400,
+        bool $secure = true,
+        bool $httpOnly = true,
+        string $sameSite = 'Lax',
+        string $path = '/',
+        string $domain = ''
+    ): void {
+        $this->validateCookieName($cookieName);
+
+        // Preserve the original behavior: do not set empty values.
+        if ($cookieValue === '') {
+            return;
         }
+
+        $sameSite = $this->normalizeSameSite($sameSite);
+
+        if ($sameSite === 'None') {
+            $secure = true;
+        }
+
+        setcookie($cookieName, $cookieValue, [
+            'expires' => time() + $expiry,
+            'path' => $path,
+            'domain' => $domain,
+            'secure' => $secure,
+            'httponly' => $httpOnly,
+            'samesite' => $sameSite,
+        ]);
+
+        // Keep the cookie available during the current request,
+        // matching the behavior of the previous implementation.
+        $_COOKIE[$cookieName] = $cookieValue;
     }
 
     /**
      * Retrieves a cookie value.
-     *
-     * @param string $cookieName   The name/key of the cookie.
-     * @return string|null         The cookie value, or null if not set.
      */
     public function getCookie(string $cookieName): ?string
     {
-        if (isset($_COOKIE[$cookieName])) {
-            return $_COOKIE[$cookieName];
-        }
+        $value = $_COOKIE[$cookieName] ?? null;
 
-        return null;
+        return is_string($value) ? $value : null;
     }
 
     /**
      * Deletes a cookie.
      *
-     * @param string $cookieName  The name/key of the cookie to delete.
+     * The path and domain must match the attributes used when
+     * the cookie was originally created.
      */
-    public function unsetCookie(string $cookieName): void
-    {
-        if (isset($_COOKIE[$cookieName])) {
-            setcookie($cookieName, '', time() - 3600, '/', '', true, true);
-            unset($_COOKIE[$cookieName]);
+    public function unsetCookie(
+        string $cookieName,
+        bool $secure = true,
+        bool $httpOnly = true,
+        string $sameSite = 'Lax',
+        string $path = '/',
+        string $domain = ''
+    ): void {
+        $this->validateCookieName($cookieName);
+
+        $sameSite = $this->normalizeSameSite($sameSite);
+
+        if ($sameSite === 'None') {
+            $secure = true;
         }
+
+        setcookie($cookieName, '', [
+            'expires' => time() - 3600,
+            'path' => $path,
+            'domain' => $domain,
+            'secure' => $secure,
+            'httponly' => $httpOnly,
+            'samesite' => $sameSite,
+        ]);
+
+        unset($_COOKIE[$cookieName]);
+    }
+
+    /**
+     * Validates the cookie name.
+     */
+    private function validateCookieName(string $cookieName): void
+    {
+        if ($cookieName === '') {
+            throw new InvalidArgumentException(
+                'Cookie name cannot be empty.'
+            );
+        }
+    }
+
+    /**
+     * Normalizes and validates the SameSite attribute.
+     */
+    private function normalizeSameSite(string $sameSite): string
+    {
+        $sameSite = ucfirst(strtolower($sameSite));
+
+        if (!in_array($sameSite, ['Lax', 'Strict', 'None'], true)) {
+            throw new InvalidArgumentException(
+                'Invalid SameSite value. Allowed values: Lax, Strict, None.'
+            );
+        }
+
+        return $sameSite;
     }
 }
